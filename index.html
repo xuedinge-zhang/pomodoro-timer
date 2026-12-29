@@ -35,12 +35,13 @@
   header{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px}
   .brand{display:flex; align-items:baseline; gap:8px; font-size:15px; font-weight:600; letter-spacing:.3px}
   .brand .sub{font-size:11px; color:var(--dim); font-weight:400; letter-spacing:.6px; text-transform:uppercase}
+  .tools{display:flex; gap:6px}
   .icon{
     width:32px; height:32px; border-radius:10px; border:1px solid var(--line);
-    background:transparent; color:var(--dim); font-size:15px; cursor:pointer;
+    background:transparent; color:var(--dim); font-size:14px; cursor:pointer;
     display:flex; align-items:center; justify-content:center; transition:.2s;
   }
-  .icon:hover{color:var(--txt); border-color:rgba(255,255,255,.2); transform:rotate(30deg)}
+  .icon:hover{color:var(--txt); border-color:rgba(255,255,255,.2); background:rgba(255,255,255,.04)}
 
   .modes{display:flex; gap:6px; background:rgba(0,0,0,.25); padding:4px; border-radius:12px; margin-bottom:22px}
   .modes button{
@@ -128,6 +129,31 @@
   .panel .close:hover{background:rgba(255,255,255,.14)}
   .hint{font-size:11px; color:var(--dim); margin-top:12px; line-height:1.6}
 
+  /* 统计面板 */
+  .bignum{display:flex; flex-direction:column; gap:3px; margin-bottom:4px}
+  .bignum b{font-size:26px; font-weight:600; letter-spacing:.5px; font-variant-numeric:tabular-nums}
+  .bignum span{font-size:11.5px; color:var(--dim)}
+  .week{display:flex; gap:7px; height:136px; margin:18px 0 4px}
+  .week .col{flex:1; display:flex; flex-direction:column; align-items:center; min-width:0}
+  .week .v{font-size:10px; color:var(--dim); height:14px; font-variant-numeric:tabular-nums}
+  .week .track{
+    flex:1; width:100%; display:flex; align-items:flex-end; overflow:hidden;
+    background:rgba(255,255,255,.045); border-radius:7px;
+  }
+  .week .track i{
+    display:block; width:100%; border-radius:7px 7px 0 0;
+    background:linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 40%, transparent));
+    transition:height .4s cubic-bezier(.2,.9,.3,1);
+  }
+  .week .lbl{font-size:11px; color:var(--dim); margin-top:7px; letter-spacing:.5px}
+  .week .col.today .v{color:var(--txt); font-weight:600}
+  .week .col.today .lbl{color:var(--txt); font-weight:600}
+  .week .col.today .track{background:rgba(255,255,255,.09)}
+  .krows{margin-top:14px; border-top:1px solid rgba(255,255,255,.06)}
+  .krow{display:flex; justify-content:space-between; align-items:center; padding:9px 0; font-size:12.5px; color:#cfd2d8; border-bottom:1px solid rgba(255,255,255,.045)}
+  .krow:last-child{border-bottom:0}
+  .krow b{font-weight:600; font-variant-numeric:tabular-nums}
+
   @media (max-width:420px){
     .app{padding:18px 18px 16px; border-radius:22px}
     .time{font-size:48px}
@@ -138,7 +164,16 @@
 <main class="app">
   <header>
     <div class="brand">🍅 番茄钟 <span class="sub">Pomodoro</span></div>
-    <button id="settingsBtn" class="icon" title="设置">⚙</button>
+    <div class="tools">
+      <button id="statsBtn" class="icon" title="本周统计">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <rect x="1.2" y="9.2" width="2.8" height="5.2" rx="1.2"/>
+          <rect x="5.9" y="5.6" width="2.8" height="8.8" rx="1.2"/>
+          <rect x="10.6" y="2.2" width="2.8" height="12.2" rx="1.2"/>
+        </svg>
+      </button>
+      <button id="settingsBtn" class="icon" title="设置">⚙</button>
+    </div>
   </header>
 
   <nav class="modes" id="modes">
@@ -189,6 +224,24 @@
   </div>
 </div>
 
+<div class="sheet" id="statsSheet">
+  <div class="panel">
+    <h2>专注统计 · 本周</h2>
+    <div class="bignum">
+      <b id="weekText">0 分钟</b>
+      <span id="weekSub">本周累计 · 0 个番茄</span>
+    </div>
+    <div class="week" id="weekChart"></div>
+    <div class="krows">
+      <div class="krow"><span>今日专注</span><b id="todayText">0 分钟</b></div>
+      <div class="krow"><span>日均（本周）</span><b id="avgText">0 分钟</b></div>
+      <div class="krow"><span>最专注的一天</span><b id="bestText">—</b></div>
+    </div>
+    <div class="hint">从你第一次完成番茄开始按天记录，只存在本机，不上传。</div>
+    <button class="close" id="closeStats">完成</button>
+  </div>
+</div>
+
 <script>
 (function(){
   "use strict";
@@ -219,7 +272,16 @@
     setLong: document.getElementById('setLong'),
     setRounds: document.getElementById('setRounds'),
     setAuto: document.getElementById('setAuto'),
-    setSound: document.getElementById('setSound')
+    setSound: document.getElementById('setSound'),
+    statsBtn: document.getElementById('statsBtn'),
+    statsSheet: document.getElementById('statsSheet'),
+    closeStats: document.getElementById('closeStats'),
+    weekChart: document.getElementById('weekChart'),
+    weekText: document.getElementById('weekText'),
+    weekSub: document.getElementById('weekSub'),
+    todayText: document.getElementById('todayText'),
+    avgText: document.getElementById('avgText'),
+    bestText: document.getElementById('bestText')
   };
 
   /* ---------- 存储 ---------- */
@@ -239,6 +301,46 @@
   let cycle = Number(localStorage.getItem('pomodoro.cycle') || 0);
 
   if(stats.date !== today){ stats = { date: today, done: 0, minutes: 0 }; }
+
+  /* ---------- 按天记录（周统计用） ---------- */
+  const HIST_KEY = 'pomodoro.history';
+  const WD = ['一','二','三','四','五','六','日'];   // 周一开始
+
+  function ymd(d){
+    return d.getFullYear() + '-' +
+           String(d.getMonth() + 1).padStart(2,'0') + '-' +
+           String(d.getDate()).padStart(2,'0');
+  }
+  function mondayOf(d){
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));   // 周日=0 → 回退 6 天
+    return x;
+  }
+  function loadHistory(){
+    try{
+      const h = JSON.parse(localStorage.getItem(HIST_KEY) || '{}');
+      return (h && typeof h === 'object') ? h : {};
+    }catch(e){ return {}; }
+  }
+  function dayValue(raw){
+    if(raw && typeof raw === 'object') return { m: Number(raw.m) || 0, n: Number(raw.n) || 0 };
+    return { m: Number(raw) || 0, n: 0 };            // 兼容早期只存分钟数的数据
+  }
+  function addHistory(){
+    const h = loadHistory();
+    const k = ymd(new Date());
+    const cur = dayValue(h[k]);
+    h[k] = { m: cur.m + Number(settings.work), n: cur.n + 1 };
+    const keys = Object.keys(h).sort();
+    while(keys.length > 420) delete h[keys.shift()];   // 只留最近 420 天
+    try{ localStorage.setItem(HIST_KEY, JSON.stringify(h)); }catch(e){}
+  }
+  function fmtMin(m){
+    m = Math.round(m);
+    if(m < 60) return m + ' 分钟';
+    const h = Math.floor(m / 60), r = m % 60;
+    return r ? h + ' 小时 ' + r + ' 分' : h + ' 小时';
+  }
 
   /* ---------- 状态 ---------- */
   let mode = 'work';
@@ -288,6 +390,61 @@
     els.roundInfo.textContent = (cycle % settings.rounds) + '/' + settings.rounds;
 
     document.title = (running ? '▶ ' : '') + fmt(remaining) + ' · ' + LABEL[mode];
+  }
+
+  /* ---------- 周统计 ---------- */
+  function renderStats(){
+    const hist = loadHistory();
+    const now = new Date();
+    const monday = mondayOf(now);
+    const todayKey = ymd(now);
+    const todayIdx = (now.getDay() + 6) % 7;
+
+    let total = 0, pomos = 0;
+    const days = [];
+    for(let i = 0; i < 7; i++){
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      const key = ymd(d);
+      const v = dayValue(hist[key]);
+      days.push({ key: key, min: v.m, n: v.n, today: key === todayKey });
+      total += v.m;
+      pomos += v.n;
+    }
+
+    const max = Math.max(30, ...days.map(d => d.min));   // 至少 30 分钟的量程，避免一根小柱子顶满
+    els.weekChart.innerHTML = '';
+    days.forEach((d, i) => {
+      const col = document.createElement('div');
+      col.className = 'col' + (d.today ? ' today' : '');
+
+      const val = document.createElement('div');
+      val.className = 'v';
+      val.textContent = d.min ? d.min : '';
+
+      const track = document.createElement('div');
+      track.className = 'track';
+      const bar = document.createElement('i');
+      bar.style.height = (d.min ? Math.max(4, Math.round(d.min / max * 100)) : 3) + '%';
+      if(!d.min) bar.style.opacity = '.35';
+      track.appendChild(bar);
+
+      const lbl = document.createElement('div');
+      lbl.className = 'lbl';
+      lbl.textContent = WD[i];
+
+      col.append(val, track, lbl);
+      els.weekChart.appendChild(col);
+    });
+
+    els.weekText.textContent = fmtMin(total);
+    els.weekSub.textContent = '本周累计 · ' + pomos + ' 个番茄';
+    els.todayText.textContent = fmtMin(days[todayIdx].min);
+    els.avgText.textContent = fmtMin(total / (todayIdx + 1));   // 只按已过去的天数算，周一不会被拉低
+
+    const best = days.reduce((a, b) => (b.min > a.min ? b : a), days[0]);
+    els.bestText.textContent = best.min
+      ? WD[days.indexOf(best)] + ' · ' + fmtMin(best.min)
+      : '—';
   }
 
   /* ---------- 计时 ---------- */
@@ -343,6 +500,7 @@
       stats.done += 1;
       stats.minutes += Number(settings.work);
       save('pomodoro.stats', stats);
+      addHistory();                                   // 记进"按天"历史，供本周统计用
       cycle = (cycle + 1) % Number(settings.rounds);
       localStorage.setItem('pomodoro.cycle', String(cycle));
     }
@@ -431,7 +589,7 @@
     if(e.code === 'Space'){ e.preventDefault(); running ? pause() : start(); }
     else if(e.key === 'r' || e.key === 'R'){ reset(); }
     else if(e.key === 'n' || e.key === 'N'){ finish(false); }
-    else if(e.key === 'Escape'){ els.sheet.classList.remove('show'); }
+    else if(e.key === 'Escape'){ els.sheet.classList.remove('show'); els.statsSheet.classList.remove('show'); }
     else if(e.key === '1'){ switchMode('work'); }
     else if(e.key === '2'){ switchMode('short'); }
     else if(e.key === '3'){ switchMode('long'); }
@@ -474,6 +632,16 @@
   });
   [els.setWork, els.setShort, els.setLong, els.setRounds, els.setAuto, els.setSound]
     .forEach(el => el.addEventListener('change', applySettings));
+
+  /* ---------- 统计面板 ---------- */
+  els.statsBtn.addEventListener('click', () => {
+    renderStats();
+    els.statsSheet.classList.add('show');
+  });
+  els.closeStats.addEventListener('click', () => els.statsSheet.classList.remove('show'));
+  els.statsSheet.addEventListener('click', (e) => {
+    if(e.target === els.statsSheet) els.statsSheet.classList.remove('show');
+  });
 
   /* ---------- 启动 ---------- */
   switchMode('work');
