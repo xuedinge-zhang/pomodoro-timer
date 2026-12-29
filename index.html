@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍅</text></svg>">
+<style>
+  :root{
+    --bg1:#15171c; --bg2:#0b0c0f;
+    --card:rgba(255,255,255,.045);
+    --line:rgba(255,255,255,.09);
+    --txt:#f2f3f5; --dim:#8b8f9a;
+    --work:#ff6b5b; --short:#43d17c; --long:#59a5ff;
+    --accent:var(--work);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(1200px 800px at 20% 0%, var(--bg1), var(--bg2));
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    min-height:100vh; padding:24px;
+    transition:background .5s ease;
+    user-select:none; overflow:hidden;
+  }
+  .app{
+    width:380px; max-width:100%;
+    background:var(--card); border:1px solid var(--line);
+    border-radius:26px; padding:22px 24px 20px;
+    backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px);
+    box-shadow:0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  header{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px}
+  .brand{display:flex; align-items:baseline; gap:8px; font-size:15px; font-weight:600; letter-spacing:.3px}
+  .brand .sub{font-size:11px; color:var(--dim); font-weight:400; letter-spacing:.6px; text-transform:uppercase}
+  .icon{
+    width:32px; height:32px; border-radius:10px; border:1px solid var(--line);
+    background:transparent; color:var(--dim); font-size:15px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; transition:.2s;
+  }
+  .icon:hover{color:var(--txt); border-color:rgba(255,255,255,.2); transform:rotate(30deg)}
+
+  .modes{display:flex; gap:6px; background:rgba(0,0,0,.25); padding:4px; border-radius:12px; margin-bottom:22px}
+  .modes button{
+    flex:1; padding:8px 0; border:0; border-radius:9px; background:transparent;
+    color:var(--dim); font-size:12.5px; font-family:inherit; cursor:pointer; transition:.2s;
+  }
+  .modes button:hover{color:var(--txt)}
+  .modes button.on{background:rgba(255,255,255,.09); color:var(--txt); box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
+
+  .dial{position:relative; display:flex; align-items:center; justify-content:center; margin:6px 0 24px}
+  .dial svg{width:100%; height:auto; display:block; transform:rotate(-90deg)}
+  .track{fill:none; stroke:rgba(255,255,255,.07); stroke-width:10}
+  .bar{
+    fill:none; stroke:var(--accent); stroke-width:10; stroke-linecap:round;
+    filter:drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 55%, transparent));
+    transition:stroke-dashoffset .12s linear, stroke .4s ease;
+  }
+  .center{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px}
+  .time{
+    font-size:56px; font-weight:600; letter-spacing:1px;
+    font-variant-numeric:tabular-nums;
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  .time.run{opacity:1}
+  .phase{font-size:12px; color:var(--dim); letter-spacing:.5px}
+
+  .controls{display:flex; gap:10px; align-items:center; margin-bottom:20px}
+  .controls button{
+    font-family:inherit; cursor:pointer; border-radius:14px; transition:.18s;
+    font-size:14px; font-weight:500;
+  }
+  .primary{
+    flex:1; padding:14px 0; border:0;
+    background:var(--accent); color:#12131a; font-weight:700;
+    box-shadow:0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .primary:hover{filter:brightness(1.08); transform:translateY(-1px)}
+  .primary:active{transform:translateY(0) scale(.99)}
+  .ghost{
+    width:74px; padding:14px 0; border:1px solid var(--line);
+    background:transparent; color:var(--dim);
+  }
+  .ghost:hover{color:var(--txt); border-color:rgba(255,255,255,.22); background:rgba(255,255,255,.03)}
+
+  .stats{display:flex; border-top:1px solid var(--line); padding-top:16px}
+  .stats > div{flex:1; display:flex; flex-direction:column; align-items:center; gap:4px}
+  .stats b{font-size:17px; font-weight:600; font-variant-numeric:tabular-nums}
+  .stats span{font-size:11px; color:var(--dim)}
+
+  /* 设置面板 */
+  .sheet{
+    position:fixed; inset:0; display:none;
+    align-items:center; justify-content:center;
+    background:rgba(0,0,0,.55); backdrop-filter:blur(6px); z-index:10;
+  }
+  .sheet.show{display:flex}
+  .panel{
+    width:340px; max-width:92vw; background:#191b21; border:1px solid var(--line);
+    border-radius:22px; padding:22px; box-shadow:0 30px 80px rgba(0,0,0,.6);
+  }
+  .panel h2{font-size:15px; font-weight:600; margin-bottom:16px}
+  .row{display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:13px; color:#cfd2d8}
+  .row:last-of-type{border-bottom:0}
+  .row input[type=number]{
+    width:64px; padding:6px 8px; text-align:center; font-family:inherit; font-size:13px;
+    background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:8px; color:var(--txt);
+  }
+  .row input[type=number]:focus{outline:none; border-color:var(--accent)}
+  .switch{position:relative; width:40px; height:22px; flex:0 0 auto}
+  .switch input{opacity:0; width:0; height:0}
+  .slider{
+    position:absolute; inset:0; border-radius:999px; cursor:pointer;
+    background:rgba(255,255,255,.12); transition:.2s;
+  }
+  .slider::before{
+    content:""; position:absolute; width:16px; height:16px; left:3px; top:3px;
+    background:#fff; border-radius:50%; transition:.2s;
+  }
+  .switch input:checked + .slider{background:var(--accent)}
+  .switch input:checked + .slider::before{transform:translateX(18px)}
+  .panel .close{
+    width:100%; margin-top:16px; padding:11px 0; border:0; border-radius:12px;
+    background:rgba(255,255,255,.09); color:var(--txt); font-family:inherit; font-size:13px; cursor:pointer;
+  }
+  .panel .close:hover{background:rgba(255,255,255,.14)}
+  .hint{font-size:11px; color:var(--dim); margin-top:12px; line-height:1.6}
+
+  @media (max-width:420px){
+    .app{padding:18px 18px 16px; border-radius:22px}
+    .time{font-size:48px}
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <div class="brand">🍅 番茄钟 <span class="sub">Pomodoro</span></div>
+    <button id="settingsBtn" class="icon" title="设置">⚙</button>
+  </header>
+
+  <nav class="modes" id="modes">
+    <button data-mode="work" class="on">专注</button>
+    <button data-mode="short">短休息</button>
+    <button data-mode="long">长休息</button>
+  </nav>
+
+  <div class="dial">
+    <svg viewBox="0 0 300 300" aria-hidden="true">
+      <circle class="track" cx="150" cy="150" r="132"></circle>
+      <circle class="bar" id="bar" cx="150" cy="150" r="132"></circle>
+    </svg>
+    <div class="center">
+      <div class="time" id="time">25:00</div>
+      <div class="phase" id="phase">第 1 个番茄</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="resetBtn" class="ghost" title="重置（R）">重置</button>
+    <button id="startBtn" class="primary" title="开始 / 暂停（空格）">开始</button>
+    <button id="skipBtn" class="ghost" title="跳过（N）">跳过</button>
+  </div>
+
+  <footer class="stats">
+    <div><b id="doneCount">0</b><span>今日番茄</span></div>
+    <div><b id="focusMin">0</b><span>专注分钟</span></div>
+    <div><b id="roundInfo">0/4</b><span>轮到长休息</span></div>
+  </footer>
+</main>
+
+<div class="sheet" id="sheet">
+  <div class="panel">
+    <h2>设置</h2>
+    <div class="row"><span>专注时长（分钟）</span><input id="setWork" type="number" min="1" max="120" value="25"></div>
+    <div class="row"><span>短休息（分钟）</span><input id="setShort" type="number" min="1" max="60" value="5"></div>
+    <div class="row"><span>长休息（分钟）</span><input id="setLong" type="number" min="1" max="90" value="15"></div>
+    <div class="row"><span>几个番茄后长休息</span><input id="setRounds" type="number" min="2" max="8" value="4"></div>
+    <div class="row"><span>自动开始下一阶段</span>
+      <label class="switch"><input id="setAuto" type="checkbox" checked><span class="slider"></span></label>
+    </div>
+    <div class="row"><span>完成时响提示音</span>
+      <label class="switch"><input id="setSound" type="checkbox" checked><span class="slider"></span></label>
+    </div>
+    <div class="hint">快捷键：空格 开始/暂停 · R 重置 · N 跳过 · 1/2/3 切换模式</div>
+    <button class="close" id="closeSheet">完成</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const R = 132;
+  const C = 2 * Math.PI * R;
+  const COLORS = { work:'#ff6b5b', short:'#43d17c', long:'#59a5ff' };
+  const LABEL  = { work:'专注', short:'短休息', long:'长休息' };
+
+  const DEFAULT = { work:25, short:5, long:15, rounds:4, auto:true, sound:true };
+
+  const els = {
+    bar: document.getElementById('bar'),
+    time: document.getElementById('time'),
+    phase: document.getElementById('phase'),
+    start: document.getElementById('startBtn'),
+    reset: document.getElementById('resetBtn'),
+    skip: document.getElementById('skipBtn'),
+    modes: document.getElementById('modes'),
+    sheet: document.getElementById('sheet'),
+    settingsBtn: document.getElementById('settingsBtn'),
+    closeSheet: document.getElementById('closeSheet'),
+    doneCount: document.getElementById('doneCount'),
+    focusMin: document.getElementById('focusMin'),
+    roundInfo: document.getElementById('roundInfo'),
+    setWork: document.getElementById('setWork'),
+    setShort: document.getElementById('setShort'),
+    setLong: document.getElementById('setLong'),
+    setRounds: document.getElementById('setRounds'),
+    setAuto: document.getElementById('setAuto'),
+    setSound: document.getElementById('setSound')
+  };
+
+  /* ---------- 存储 ---------- */
+  function load(key, fallback){
+    try{
+      const raw = localStorage.getItem(key);
+      if(!raw) return fallback;
+      return Object.assign({}, fallback, JSON.parse(raw));
+    }catch(e){ return fallback; }
+  }
+  function save(key, val){
+    try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
+  }
+  const today = new Date().toLocaleDateString('sv');   // YYYY-MM-DD
+  let settings = load('pomodoro.settings', DEFAULT);
+  let stats = load('pomodoro.stats', { date: today, done: 0, minutes: 0 });
+  let cycle = Number(localStorage.getItem('pomodoro.cycle') || 0);
+
+  if(stats.date !== today){ stats = { date: today, done: 0, minutes: 0 }; }
+
+  /* ---------- 状态 ---------- */
+  let mode = 'work';
+  let total = 0;          // 当前阶段总毫秒
+  let remaining = 0;      // 剩余毫秒
+  let deadline = 0;       // 运行中的截止时间戳
+  let running = false;
+  let ticker = null;
+
+  function durationOf(m){ return Math.max(1, Number(settings[m])) * 60000; }
+
+  function switchMode(m, opts){
+    opts = opts || {};
+    mode = m;
+    total = durationOf(m);
+    remaining = total;
+    running = false;
+    deadline = 0;
+    document.documentElement.style.setProperty('--accent', COLORS[m]);
+    els.modes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    els.start.textContent = '开始';
+    render();
+    if(opts.autostart) start();
+  }
+
+  /* ---------- 渲染 ---------- */
+  function fmt(ms){
+    const s = Math.ceil(ms / 1000);
+    const m = Math.floor(s / 60);
+    const ss = s % 60;
+    return String(m).padStart(2,'0') + ':' + String(ss).padStart(2,'0');
+  }
+
+  function render(){
+    els.time.textContent = fmt(remaining);
+    els.bar.style.strokeDasharray = C;
+    els.bar.style.strokeDashoffset = C * (1 - remaining / total);
+
+    if(mode === 'work'){
+      const idx = (cycle % settings.rounds) + 1;
+      els.phase.textContent = '第 ' + idx + ' 个番茄';
+    }else{
+      els.phase.textContent = LABEL[mode] + ' · 放松一下';
+    }
+    els.doneCount.textContent = stats.done;
+    els.focusMin.textContent = Math.round(stats.minutes);
+    els.roundInfo.textContent = (cycle % settings.rounds) + '/' + settings.rounds;
+
+    document.title = (running ? '▶ ' : '') + fmt(remaining) + ' · ' + LABEL[mode];
+  }
+
+  /* ---------- 计时 ---------- */
+  function start(){
+    if(running) return;
+    if(remaining <= 0) remaining = total;
+    deadline = Date.now() + remaining;
+    running = true;
+    els.start.textContent = '暂停';
+    els.time.classList.add('run');
+    requestNotifyPermission();
+    if(ticker) clearInterval(ticker);
+    ticker = setInterval(tick, 100);
+    tick();
+  }
+
+  function pause(){
+    if(!running) return;
+    remaining = Math.max(0, deadline - Date.now());
+    running = false;
+    els.start.textContent = '继续';
+    els.time.classList.remove('run');
+    if(ticker){ clearInterval(ticker); ticker = null; }
+    render();
+  }
+
+  function tick(){
+    remaining = Math.max(0, deadline - Date.now());
+    if(remaining <= 0){
+      if(ticker){ clearInterval(ticker); ticker = null; }
+      running = false;
+      finish(true);
+      return;
+    }
+    render();
+  }
+
+  function reset(){
+    running = false;
+    if(ticker){ clearInterval(ticker); ticker = null; }
+    total = durationOf(mode);
+    remaining = total;
+    els.start.textContent = '开始';
+    els.time.classList.remove('run');
+    render();
+  }
+
+  /* ---------- 阶段结束 ---------- */
+  function finish(completed){
+    const wasWork = (mode === 'work');
+
+    if(completed && wasWork){
+      stats.done += 1;
+      stats.minutes += Number(settings.work);
+      save('pomodoro.stats', stats);
+      cycle = (cycle + 1) % Number(settings.rounds);
+      localStorage.setItem('pomodoro.cycle', String(cycle));
+    }
+
+    if(completed){
+      beep(wasWork ? 'work' : 'break');
+      notify(wasWork ? '专注结束' : '休息结束',
+             wasWork ? '休息 ' + settings.short + ' 分钟吧，喝口水。' : '回来继续专注。');
+    }
+
+    let next;
+    if(wasWork){
+      // 完成第 rounds 个番茄后 cycle 归 0 → 长休息；跳过或未满一轮 → 短休息
+      next = (completed && cycle === 0) ? 'long' : 'short';
+    }else{
+      next = 'work';
+    }
+
+    const autostart = completed && settings.auto;
+    switchMode(next, { autostart: autostart });
+  }
+
+  /* ---------- 声音 / 通知 ---------- */
+  let audioCtx = null;
+  function beep(kind){
+    if(!settings.sound) return;
+    try{
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = audioCtx.currentTime;
+      const notes = kind === 'work' ? [660, 880, 1046] : [880, 660];
+      notes.forEach((f, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const at = t0 + i * 0.16;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(at); osc.stop(at + 0.55);
+      });
+    }catch(e){}
+  }
+
+  function requestNotifyPermission(){
+    if(!('Notification' in window)) return;
+    if(Notification.permission === 'default'){
+      try{ Notification.requestPermission(); }catch(e){}
+    }
+  }
+
+  function notify(title, body){
+    if(!('Notification' in window) || Notification.permission !== 'granted') return;
+    try{ new Notification(title, { body: body, tag: 'pomodoro' }); }catch(e){}
+  }
+
+  /* ---------- 交互 ---------- */
+  els.start.addEventListener('click', () => { running ? pause() : start(); });
+  els.reset.addEventListener('click', reset);
+  els.skip.addEventListener('click', () => finish(false));
+
+  els.modes.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mode]');
+    if(!btn) return;
+    if(ticker){ clearInterval(ticker); ticker = null; }
+    running = false;
+    switchMode(btn.dataset.mode);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if(e.target.tagName === 'INPUT') return;
+    if(e.code === 'Space'){ e.preventDefault(); running ? pause() : start(); }
+    else if(e.key === 'r' || e.key === 'R'){ reset(); }
+    else if(e.key === 'n' || e.key === 'N'){ finish(false); }
+    else if(e.key === 'Escape'){ els.sheet.classList.remove('show'); }
+    else if(e.key === '1'){ switchMode('work'); }
+    else if(e.key === '2'){ switchMode('short'); }
+    else if(e.key === '3'){ switchMode('long'); }
+  });
+
+  /* ---------- 设置面板 ---------- */
+  function openSheet(){
+    els.setWork.value = settings.work;
+    els.setShort.value = settings.short;
+    els.setLong.value = settings.long;
+    els.setRounds.value = settings.rounds;
+    els.setAuto.checked = !!settings.auto;
+    els.setSound.checked = !!settings.sound;
+    els.sheet.classList.add('show');
+  }
+
+  function applySettings(){
+    const num = (input, min, max, def) => {
+      let v = Math.round(Number(input.value));
+      if(!isFinite(v) || v < min) v = def;
+      if(v > max) v = max;
+      input.value = v;
+      return v;
+    };
+    settings.work   = num(els.setWork, 1, 120, DEFAULT.work);
+    settings.short  = num(els.setShort, 1, 60, DEFAULT.short);
+    settings.long   = num(els.setLong, 1, 90, DEFAULT.long);
+    settings.rounds = num(els.setRounds, 2, 8, DEFAULT.rounds);
+    settings.auto   = els.setAuto.checked;
+    settings.sound  = els.setSound.checked;
+    save('pomodoro.settings', settings);
+    if(!running){ total = durationOf(mode); remaining = total; }
+    render();
+  }
+
+  els.settingsBtn.addEventListener('click', openSheet);
+  els.closeSheet.addEventListener('click', () => { applySettings(); els.sheet.classList.remove('show'); });
+  els.sheet.addEventListener('click', (e) => {
+    if(e.target === els.sheet){ applySettings(); els.sheet.classList.remove('show'); }
+  });
+  [els.setWork, els.setShort, els.setLong, els.setRounds, els.setAuto, els.setSound]
+    .forEach(el => el.addEventListener('change', applySettings));
+
+  /* ---------- 启动 ---------- */
+  switchMode('work');
+  render();
+})();
+</script>
+</body>
+</html>
