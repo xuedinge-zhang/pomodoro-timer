@@ -1,57 +1,73 @@
 #!/bin/bash
-# 在 macOS 上把当前目录的 index.html + icon.png 打包成 ~/Applications/番茄钟.app
-# 用法：./build.sh
+# 把 index.html 打包成原生 macOS 应用（Swift + WKWebView，不是浏览器壳）
+# 用法：./build.sh            只打包到 build/番茄钟.app
+#      ./build.sh --install  打包并装到 ~/Applications
 set -e
 cd "$(dirname "$0")"
 
-APP="$HOME/Applications/番茄钟.app"
-mkdir -p "$HOME/Applications"
+APP_NAME="番茄钟"
+OUT="$PWD/build/${APP_NAME}.app"
 
-# 图标 -> icns
-TMP=$(mktemp -d)
-ICONSET="$TMP/AppIcon.iconset"
-mkdir -p "$ICONSET"
-sips -z 1024 1024 icon.png --out "$TMP/icon1024.png" >/dev/null
+echo "▸ 1/4 编译 Swift 外壳"
+mkdir -p build
+swiftc -O mac/main.swift -o build/pomodoro -framework Cocoa -framework WebKit
+
+echo "▸ 2/4 生成图标"
+rm -rf build/AppIcon.iconset && mkdir -p build/AppIcon.iconset
 for s in 16 32 128 256 512; do
-  sips -z $s $s "$TMP/icon1024.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  d=$((s*2))
-  sips -z $d $d "$TMP/icon1024.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s icon.png --out "build/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+  d=$((s * 2))
+  sips -z $d $d icon.png --out "build/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
 done
-iconutil -c icns "$ICONSET" -o "$TMP/AppIcon.icns"
+iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
 
-# 组装 app 包
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$TMP/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-cp index.html "$APP/Contents/Resources/index.html"
+echo "▸ 3/4 组装 app 包"
+rm -rf "$OUT"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+cp build/pomodoro "$OUT/Contents/MacOS/pomodoro"
+cp index.html "$OUT/Contents/Resources/index.html"
+cp build/AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$OUT/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>番茄钟</string>
-  <key>CFBundleDisplayName</key><string>番茄钟</string>
-  <key>CFBundleIdentifier</key><string>local.zhang.pomodoro</string>
-  <key>CFBundleVersion</key><string>1.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleExecutable</key><string>pomodoro</string>
-  <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+    <key>CFBundleName</key>              <string>番茄钟</string>
+    <key>CFBundleDisplayName</key>       <string>番茄钟</string>
+    <key>CFBundleIdentifier</key>        <string>com.xuedinge.pomodoro</string>
+    <key>CFBundleExecutable</key>        <string>pomodoro</string>
+    <key>CFBundlePackageType</key>       <string>APPL</string>
+    <key>CFBundleSignature</key>         <string>????</string>
+    <key>CFBundleShortVersionString</key><string>2.0.0</string>
+    <key>CFBundleVersion</key>           <string>2</string>
+    <key>CFBundleIconFile</key>          <string>AppIcon</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>LSMinimumSystemVersion</key>    <string>12.0</string>
+    <key>NSHighResolutionCapable</key>   <true/>
+    <key>LSUIElement</key>               <false/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 </dict>
 </plist>
 PLIST
 
-cat > "$APP/Contents/MacOS/pomodoro" <<'SH'
-#!/bin/sh
-DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
-exec /usr/bin/open "$DIR/index.html"
-SH
-chmod +x "$APP/Contents/MacOS/pomodoro"
+plutil -lint "$OUT/Contents/Info.plist" >/dev/null
+chmod +x "$OUT/Contents/MacOS/pomodoro"
 
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true
-rm -rf "$TMP"
-echo "已重新打包：$APP"
+echo "▸ 4/4 本地签名（ad-hoc，避免 Gatekeeper 唠叨）"
+codesign --force --deep --sign - "$OUT" 2>/dev/null || echo "    跳过签名"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$OUT" 2>/dev/null || true
+
+echo "✓ 已生成：$OUT"
+
+if [ "$1" = "--install" ]; then
+  DEST="$HOME/Applications/${APP_NAME}.app"
+  mkdir -p "$HOME/Applications"
+  osascript -e 'tell application "番茄钟" to quit' >/dev/null 2>&1 || true
+  pkill -x pomodoro >/dev/null 2>&1 || true
+  sleep 1
+  rm -rf "$DEST"
+  cp -R "$OUT" "$DEST"
+  echo "✓ 已安装：$DEST"
+  echo "  双击即可打开；也可拖到 Dock 上。"
+fi

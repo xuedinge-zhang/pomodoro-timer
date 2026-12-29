@@ -348,9 +348,9 @@
     }
 
     if(completed){
-      beep(wasWork ? 'work' : 'break');
-      notify(wasWork ? '专注结束' : '休息结束',
-             wasWork ? '休息 ' + settings.short + ' 分钟吧，喝口水。' : '回来继续专注。');
+      playAlert(wasWork ? 'work' : 'break',
+                wasWork ? '专注结束' : '休息结束',
+                wasWork ? '休息 ' + settings.short + ' 分钟吧，喝口水。' : '回来继续专注。');
     }
 
     let next;
@@ -389,6 +389,7 @@
   }
 
   function requestNotifyPermission(){
+    if(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pomo) return; // 原生版不需要
     if(!('Notification' in window)) return;
     if(Notification.permission === 'default'){
       try{ Notification.requestPermission(); }catch(e){}
@@ -398,6 +399,18 @@
   function notify(title, body){
     if(!('Notification' in window) || Notification.permission !== 'granted') return;
     try{ new Notification(title, { body: body, tag: 'pomodoro' }); }catch(e){}
+  }
+
+  /* 原生桌面版（macOS .app）会注入 pomo 消息桥：声音与通知交给系统播，
+     比浏览器里"file:// 被拦掉通知"可靠得多；纯网页打开时自动退回上面两个函数。 */
+  const nativeBridge = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pomo) || null;
+
+  function playAlert(kind, title, body){
+    if(nativeBridge){
+      try{ nativeBridge.postMessage({ kind: kind, title: title, body: body }); return; }catch(e){}
+    }
+    beep(kind);
+    notify(title, body);
   }
 
   /* ---------- 交互 ---------- */
